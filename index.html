@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>The Workplace Punch-In</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Chivo+Mono:wght@500;700;800&family=Outfit:wght@400;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #090d16; /* Slate-950 */
+            color: #f8fafc;
+            touch-action: manipulation;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .font-mono-data {
+            font-family: 'Chivo Mono', monospace;
+        }
+
+        .font-terminal {
+            font-family: 'Share Tech Mono', monospace;
+        }
+
+        /* --- Office Punch-In Machine & Rack --- */
+        .punch-station {
+            background: radial-gradient(circle at 50% 50%, #1e293b 0%, #090d16 100%);
+            box-shadow: inset 0 0 40px rgba(0,0,0,0.8);
+            position: relative;
+        }
+
+        /* The Parchment Employee Card */
+        .time-card {
+            background-color: #fefcfb;
+            color: #334155;
+            box-shadow: 0 15px 30px rgba(0,0,0,0.5), inset 0 0 10px rgba(0,0,0,0.05);
+            border-radius: 12px;
+            border: 4px solid #cbd5e1;
+            position: relative;
+            transform: rotate(-0.5deg);
+            transition: transform 0.6s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.6s;
+            transform-origin: center bottom;
+        }
+
+        .card-exit {
+            transform: translateY(120%) scale(0.8) rotate(5deg);
+            opacity: 0;
+        }
+
+        .card-enter {
+            animation: slideInCard 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        @keyframes slideInCard {
+            0% { transform: translateY(-120%) scale(0.8) rotate(-5deg); opacity: 0; }
+            100% { transform: translateY(0) scale(1) rotate(-0.5deg); opacity: 1; }
+        }
+
+        /* Mechanical Card Slot */
+        .punch-slot {
+            height: 12px;
+            background-color: #020617; /* Deep black slot */
+            border-radius: 4px;
+            box-shadow: inset 0 4px 6px rgba(0,0,0,0.8), 0 2px 4px rgba(255,255,255,0.05);
+        }
+
+        /* Red Ink Stamp drop animation */
+        @keyframes stamp-drop {
+            0% { transform: scale(3.5) rotate(-15deg); opacity: 0; }
+            50% { transform: scale(0.85) rotate(-15deg); opacity: 1; filter: brightness(1.3); }
+            100% { transform: scale(1) rotate(-15deg); opacity: 0.9; filter: brightness(1); }
+        }
+
+        .ink-stamp-punched {
+            display: inline-block;
+            font-size: 0.75rem;
+            font-weight: 900;
+            padding: 1px 4px;
+            border: 2px solid #ef4444; /* red-500 */
+            color: #ef4444;
+            border-radius: 4px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            opacity: 0;
+            transform-origin: center;
+        }
+
+        .stamp-active {
+            animation: stamp-drop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        /* --- Analog Clock Targets --- */
+        .clock-option-card {
+            background-color: #1e293b;
+            border: 2px solid #334155;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.4);
+            border-radius: 20px;
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .clock-option-card:active {
+            transform: scale(0.95);
+        }
+
+        .clock-option-card.correct-flash {
+            border-color: #10b981 !important; /* emerald-500 */
+            background-color: rgba(16, 185, 129, 0.1) !important;
+            box-shadow: 0 0 20px rgba(16, 185, 129, 0.4);
+        }
+
+        .clock-option-card.error-shake {
+            animation: shake 0.4s ease-in-out;
+            border-color: #ef4444 !important; /* red-500 */
+        }
+
+        /* --- Animations --- */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px); }
+            40% { transform: translateX(8px); }
+            60% { transform: translateX(-8px); }
+            80% { transform: translateX(8px); }
+        }
+
+        /* Intercom soundwave animation */
+        .eq-bar {
+            width: 3px;
+            background-color: currentColor;
+            border-radius: 1.5px;
+            transform-origin: bottom;
+            transform: scaleY(0.15);
+            transition: transform 0.1s;
+        }
+        @keyframes play-eq {
+            0%, 100% { transform: scaleY(0.15); }
+            50% { transform: scaleY(1); }
+        }
+        .is-speaking .eq-bar { animation: play-eq 0.5s infinite; }
+        .is-speaking .eq-bar:nth-child(1) { animation-duration: 0.4s; }
+        .is-speaking .eq-bar:nth-child(2) { animation-duration: 0.6s; animation-delay: 0.1s; }
+        .is-speaking .eq-bar:nth-child(3) { animation-duration: 0.5s; animation-delay: 0.2s; }
+        .is-speaking .eq-bar:nth-child(4) { animation-duration: 0.7s; animation-delay: 0.1s; }
+
+    </style>
+</head>
+<body class="p-0 sm:p-4 flex items-center justify-center">
+
+    <!-- Mobile Device Container -->
+    <div class="w-full h-full sm:h-[95vh] sm:max-w-md bg-slate-950 sm:rounded-[2.5rem] sm:border-[8px] sm:border-slate-800 shadow-2xl flex flex-col overflow-hidden relative">
+        
+        <!-- Header HUD -->
+        <header class="bg-slate-900 border-b border-slate-800 px-5 py-4 flex justify-between items-center shrink-0 z-30">
+            <div class="flex items-center gap-2.5 text-sky-400">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                <h1 class="font-display font-bold text-base sm:text-lg tracking-wider uppercase">Punch-In Station</h1>
+            </div>
+            <div class="bg-slate-800 border border-slate-700 text-sky-400 px-3 py-1.5 rounded-full text-xs font-bold font-mono-data shadow-inner" id="progress-tracker">
+                SHIFT 1/5
+            </div>
+        </header>
+
+        <!-- Upper Half: Mechanical Card Punch & Card View (35%) -->
+        <section class="h-[36%] punch-station flex flex-col justify-between p-4 pb-2 overflow-hidden shrink-0 z-10 border-b border-slate-900">
+            
+            <!-- Employee Card Rack slot -->
+            <div class="flex-1 flex items-end justify-center px-4 relative">
+                
+                <!-- The Paper Time Card -->
+                <div id="time-card" class="time-card w-full max-w-[280px] p-4 flex flex-col h-40 sm:h-44">
+                    
+                    <!-- Card Header -->
+                    <div class="border-b border-slate-300 pb-1.5 mb-2 flex justify-between items-center shrink-0">
+                        <div>
+                            <h3 class="text-slate-800 font-extrabold text-[10px] sm:text-xs uppercase tracking-wider leading-none">Employee Time Card</h3>
+                            <span class="text-[7px] sm:text-[9px] text-slate-400 uppercase tracking-widest font-mono-data mt-0.5 block">Staff Reg. #41209</span>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[8px] sm:text-[10px] text-slate-500 font-bold uppercase font-mono-data">DEPT: MEDICAL</span>
+                        </div>
+                    </div>
+
+                    <!-- Card Content (The Punch-In Rows) -->
+                    <div class="flex-1 flex flex-col justify-between text-[8px] sm:text-[10px] font-bold text-slate-600 uppercase tracking-wide">
+                        
+                        <!-- Monday Row -->
+                        <div id="row-0" class="flex justify-between items-center border-b border-slate-200 pb-0.5 transition-colors duration-300">
+                            <span class="w-12 text-slate-400">Mon (May 12)</span>
+                            <span id="label-time-0" class="flex-1 text-right pr-4 text-slate-400 font-mono-data font-medium">--:--</span>
+                            <span id="stamp-box-0" class="w-14 text-right"></span>
+                        </div>
+
+                        <!-- Tuesday Row -->
+                        <div id="row-1" class="flex justify-between items-center border-b border-slate-200 pb-0.5 transition-colors duration-300">
+                            <span class="w-12 text-slate-400">Tue (July 8)</span>
+                            <span id="label-time-1" class="flex-1 text-right pr-4 text-slate-400 font-mono-data font-medium">--:--</span>
+                            <span id="stamp-box-1" class="w-14 text-right"></span>
+                        </div>
+
+                        <!-- Wednesday Row -->
+                        <div id="row-2" class="flex justify-between items-center border-b border-slate-200 pb-0.5 transition-colors duration-300">
+                            <span class="w-12 text-slate-400">Wed (Apr 15)</span>
+                            <span id="label-time-2" class="flex-1 text-right pr-4 text-slate-400 font-mono-data font-medium">--:--</span>
+                            <span id="stamp-box-2" class="w-14 text-right"></span>
+                        </div>
+
+                        <!-- Thursday Row -->
+                        <div id="row-3" class="flex justify-between items-center border-b border-slate-200 pb-0.5 transition-colors duration-300">
+                            <span class="w-12 text-slate-400">Thu (Mar 3)</span>
+                            <span id="label-time-3" class="flex-1 text-right pr-4 text-slate-400 font-mono-data font-medium">--:--</span>
+                            <span id="stamp-box-3" class="w-14 text-right"></span>
+                        </div>
+
+                        <!-- Saturday Row -->
+                        <div id="row-4" class="flex justify-between items-center pb-0.5 transition-colors duration-300">
+                            <span class="w-12 text-slate-400">Sat (Jun 21)</span>
+                            <span id="label-time-4" class="flex-1 text-right pr-4 text-slate-400 font-mono-data font-medium">--:--</span>
+                            <span id="stamp-box-4" class="w-14 text-right"></span>
+                        </div>
+
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- Card punch entrance slot line -->
+            <div class="punch-slot w-full max-w-[290px] mx-auto shrink-0 z-20"></div>
+
+        </section>
+
+        <!-- Lower Half: Loudspeaker Intercom & Interactive Clocks -->
+        <section class="flex-1 bg-slate-950 p-4 sm:p-5 flex flex-col justify-between relative z-20">
+            
+            <!-- Loudspeaker HUD Card -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex items-center justify-between shadow-inner shrink-0 relative overflow-hidden">
+                <div class="absolute left-0 top-0 w-1 h-full bg-sky-500"></div>
+                
+                <div class="text-left flex-1 pr-4">
+                    <span class="text-[9px] font-terminal text-sky-400 uppercase tracking-widest block mb-0.5">Shift Supervisor intercom</span>
+                    <p id="hud-transcript" class="text-xs sm:text-sm font-semibold text-slate-400 italic leading-snug">
+                        "Click 'Play Audio' to listen to shift start time..."
+                    </p>
+                </div>
+
+                <div class="flex items-center gap-2 shrink-0">
+                    <!-- Equalizer lines -->
+                    <div id="intercom-eq" class="flex items-end gap-0.5 h-6 w-8 text-sky-400">
+                        <div class="eq-bar"></div><div class="eq-bar"></div><div class="eq-bar"></div><div class="eq-bar"></div>
+                    </div>
+                    <!-- Play Button -->
+                    <button id="btn-play-prompt" class="w-11 h-11 rounded-full bg-slate-800 hover:bg-slate-700 text-sky-400 flex items-center justify-center shadow active:scale-95 transition-transform" disabled>
+                        <svg class="w-5 h-5 ml-0.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg>
+                    </button>
+                </div>
+            </div>
+
+            <p id="instruction-hint" class="text-center text-xs font-bold text-slate-500 uppercase tracking-widest mt-2 mb-1">
+                Listen then select the correct clock face
+            </p>
+
+            <!-- Selection Grid (Renders 2 customizable analog clocks) -->
+            <div id="choices-grid" class="grid grid-cols-2 gap-4 max-w-sm mx-auto w-full flex-1 items-center justify-center py-2">
+                <!-- Clock cards injected by JS -->
+            </div>
+
+        </section>
+
+        <!-- Completion Modal -->
+        <div id="end-modal" class="fixed inset-0 bg-slate-950/95 z-50 hidden flex-col items-center justify-center p-6 text-center backdrop-blur-sm">
+            <div class="text-center max-w-sm w-full">
+                <div class="text-7xl mb-6">📅🏢</div>
+                <h2 class="font-display text-3xl font-bold text-sky-400 mb-2 tracking-widest uppercase">Week Fully Logged</h2>
+                <p class="text-slate-400 mb-8 text-sm font-medium leading-relaxed">
+                    Outstanding attendance registration! Your weekly schedule cards have been fully processed, stamped, and logged in the mainframe database.
+                </p>
+                <button onclick="location.reload()" class="w-full font-display px-8 py-4 bg-sky-600 hover:bg-sky-500 text-white font-bold text-xl rounded-2xl shadow-[0_0_20px_rgba(14,165,233,0.4)] transition-all active:scale-95 tracking-widest">
+                    Start New Week
+                </button>
+            </div>
+        </div>
+
+        <!-- Start Overlay Screen -->
+        <div id="start-overlay" class="fixed inset-0 bg-slate-950/95 z-50 flex flex-col items-center justify-center p-6 backdrop-blur-sm text-center">
+            <div class="text-6xl mb-6 animate-bounce">⏱️🏢</div>
+            <h1 class="font-display text-3xl font-bold text-sky-400 mb-4 tracking-widest uppercase">The Workplace Punch-In</h1>
+            <p class="text-slate-400 text-sm font-medium leading-relaxed mb-8 max-w-xs">
+                Welcome to the hospital lobby. Listen to the supervisor announce each day's arrival time, then select the matching analog clock to stamp your card!
+            </p>
+            <button id="btn-start" class="w-full max-w-[250px] bg-sky-600 hover:bg-sky-500 text-white font-display font-bold py-4 rounded-2xl shadow-[0_0_20px_rgba(14,165,233,0.4)] transition-all active:scale-95 text-lg uppercase tracking-widest">
+                Start Shifts
+            </button>
+        </div>
+
+    </div>
+
+    <!-- --- STREAMING_CHUNK: Setup and Data Systems --- -->
+    <script>
+        // Sourced directly from Page 72 Time Cards and listening clock files (image_f46dc7.jpg)
+        const levels = [
+            {
+                rowId: "row-0",
+                labelTimeId: "label-time-0",
+                stampBoxId: "stamp-box-0",
+                dayName: "Monday (May 12)",
+                promptText: "Good morning! Please punch in for your Monday shift at two-thirty.",
+                digitalText: "2:30",
+                hour: 2,
+                minute: 30,
+                options: [
+                    { h: 2, m: 30, label: "2:30" }, // Correct
+                    { h: 3, m: 30, label: "3:30" }  // Distractor
+                ],
+                tip: "For 2:30, the hour hand stands between 2 and 3, and the minute hand points straight down at 6."
+            },
+            {
+                rowId: "row-1",
+                labelTimeId: "label-time-1",
+                stampBoxId: "stamp-box-1",
+                dayName: "Tuesday (July 8)",
+                promptText: "Tuesday morning crew, please register your arrival at seven o'clock.",
+                digitalText: "7:00",
+                hour: 7,
+                minute: 0,
+                options: [
+                    { h: 7, m: 0, label: "7:00" },
+                    { h: 8, m: 0, label: "8:00" }
+                ],
+                tip: "For 7:00, the hour hand points at 7, and the minute hand points straight up at 12."
+            },
+            {
+                rowId: "row-2",
+                labelTimeId: "label-time-2",
+                stampBoxId: "stamp-box-2",
+                dayName: "Wednesday (Apr 15)",
+                promptText: "Wednesday night shift check-in. Time is twelve o'clock.",
+                digitalText: "12:00",
+                hour: 12,
+                minute: 0,
+                options: [
+                    { h: 12, m: 0, label: "12:00" },
+                    { h: 12, m: 30, label: "12:30" }
+                ],
+                tip: "For 12:00, both hands point straight up at 12."
+            },
+            {
+                rowId: "row-3",
+                labelTimeId: "label-time-3",
+                stampBoxId: "stamp-box-3",
+                dayName: "Thursday (Mar 3)",
+                promptText: "Attention employees. Thursday punch-in is required at nine o'clock.",
+                digitalText: "9:00",
+                hour: 9,
+                minute: 0,
+                options: [
+                    { h: 9, m: 0, label: "9:00" },
+                    { h: 6, m: 30, label: "6:30" }
+                ],
+                tip: "For 9:00, the hour hand points left at 9, and the minute hand points straight up at 12."
+            },
+            {
+                rowId: "row-4",
+                labelTimeId: "label-time-4",
+                stampBoxId: "stamp-box-4",
+                dayName: "Saturday (Jun 21)",
+                promptText: "Weekend shift starting. Please register your card at ten-thirty.",
+                digitalText: "10:30",
+                hour: 10,
+                minute: 30,
+                options: [
+                    { h: 10, m: 30, label: "10:30" },
+                    { h: 10, m: 0, label: "10:00" }
+                ],
+                tip: "For 10:30, the hour hand is midway between 10 and 11, and the minute hand is at 6."
+            }
+        ];
+
+        let currentIndex = 0;
+        let isAnimating = false;
+
+        // DOM Elements
+        const timeCard = document.getElementById('time-card');
+        const progressTracker = document.getElementById('progress-tracker');
+        const hudTranscript = document.getElementById('hud-transcript');
+        const btnPlayPrompt = document.getElementById('btn-play-prompt');
+        const intercomEq = document.getElementById('intercom-eq');
+        const choicesGrid = document.getElementById('choices-grid');
+        const instructionHint = document.getElementById('instruction-hint');
+        const startOverlay = document.getElementById('start-overlay');
+        const btnStart = document.getElementById('btn-start');
+        const endOverlay = document.getElementById('end-overlay');
+
+        // Web Audio Context & Speech Synthesis
+        let audioCtx = null;
+        const synth = window.speechSynthesis;
+        let supervisorVoice = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        // --- Sound Effects Synthesizers ---
+        function playStaticBeep() {
+            initAudio();
+            const bufferSize = audioCtx.sampleRate * 0.4;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            
+            // Radio crackle noise
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.08));
+            }
+            
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.setValueAtTime(1000, audioCtx.currentTime);
+            
+            const gain = audioCtx.createGain();
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.3, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.35);
+            
+            noise.connect(filter);
+            filter.connect(gain);
+            gain.connect(audioCtx.destination);
+            noise.start(audioCtx.currentTime);
+        }
+
+        function playPunchStampSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            // Heavy mechanical thud ("chunk!")
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(140, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(35, audioCtx.currentTime + 0.15);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.8, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.25);
+
+            // Metal clink overlay
+            setTimeout(() => {
+                const clickOsc = audioCtx.createOscillator();
+                const clickGain = audioCtx.createGain();
+                clickOsc.connect(clickGain);
+                clickGain.connect(audioCtx.destination);
+                clickOsc.type = 'sine';
+                clickOsc.frequency.setValueAtTime(900, audioCtx.currentTime);
+                clickOsc.frequency.exponentialRampToValueAtTime(1400, audioCtx.currentTime + 0.04);
+                clickGain.gain.setValueAtTime(0, audioCtx.currentTime);
+                clickGain.gain.linearRampToValueAtTime(0.3, audioCtx.currentTime + 0.01);
+                clickGain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
+                clickOsc.start(audioCtx.currentTime);
+                clickOsc.stop(audioCtx.currentTime + 0.08);
+            }, 80);
+        }
+
+        function playErrorSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(160, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.2);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.4, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.2);
+        }
+
+        function playChimeArpeggio() {
+            initAudio();
+            const notes = [523.25, 659.25, 783.99, 1046.50]; // C Major
+            notes.forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.type = 'triangle';
+                osc.frequency.value = freq;
+                
+                const startTime = audioCtx.currentTime + (i * 0.1);
+                gain.gain.setValueAtTime(0, startTime);
+                gain.gain.linearRampToValueAtTime(0.35, startTime + 0.05);
+                gain.gain.exponentialRampToValueAtTime(0.01, startTime + 0.4);
+                
+                osc.start(startTime);
+                osc.stop(startTime + 0.4);
+            });
+        }
+
+        // --- Core Loops ---
+
+        function initGame() {
+            // Setup Voice
+            const populateVoices = () => {
+                const voices = synth.getVoices();
+                supervisorVoice = voices.find(v => v.lang.startsWith('en-US') && v.name.includes('Google')) || voices.find(v => v.lang.startsWith('en'));
+            };
+            populateVoices();
+            if (speechSynthesis.onvoiceschanged !== undefined) {
+                speechSynthesis.onvoiceschanged = populateVoices;
+            }
+
+            btnStart.addEventListener('click', () => {
+                initAudio();
+                startOverlay.classList.add('hidden');
+                
+                // Initialize cumulative Weekly card states
+                resetWeeklyCard();
+                
+                loadLevel(currentIndex);
+            });
+
+            btnPlayPrompt.addEventListener('click', playIntercomFeed);
+        }
+
+        function resetWeeklyCard() {
+            levels.forEach(lvl => {
+                const row = document.getElementById(lvl.rowId);
+                const timeLabel = document.getElementById(lvl.labelTimeId);
+                const stampBox = document.getElementById(lvl.stampBoxId);
+                
+                row.className = 'flex justify-between items-center border-b border-slate-200 pb-0.5';
+                timeLabel.innerText = '--:--';
+                timeLabel.className = 'flex-1 text-right pr-4 text-slate-300 font-mono-data font-medium';
+                stampBox.innerHTML = '';
+            });
+            // Specific exception: last row has no border bottom
+            document.getElementById('row-4').className = 'flex justify-between items-center pb-0.5';
+        }
+
+        function loadLevel(index) {
+            if (index >= levels.length) {
+                showEndScreen();
+                return;
+            }
+
+            const data = levels[index];
+            isAnimating = false;
+
+            // Highlight active weekly row visually in black/green
+            highlightActiveCardRow(data.rowId);
+
+            // HUD / Audio reset
+            progressTracker.innerText = `SHIFT ${index + 1}/${levels.length}`;
+            hudTranscript.innerText = "Intercom standby... Click play button.";
+            btnPlayPrompt.disabled = false;
+            
+            // Generate visual clock choices (shuffle options)
+            choicesGrid.innerHTML = '';
+            const shuffledOptions = [...data.options].sort(() => Math.random() - 0.5);
+            
+            shuffledOptions.forEach((opt, idx) => {
+                const card = document.createElement('div');
+                card.className = 'clock-option-card flex flex-col items-center justify-center p-3 text-center';
+                card.dataset.id = `opt-${idx}`;
+                
+                // Determine if this is the correct target option
+                const isCorrect = opt.h === data.hour && opt.m === data.minute;
+                
+                // Generate analog clock SVG face
+                const clockSvg = createClockSVG(opt.h, opt.m);
+                
+                card.innerHTML = `
+                    <div class="w-24 h-24 sm:w-28 sm:h-28 mb-2 flex items-center justify-center">${clockSvg}</div>
+                    <span class="font-mono-data font-bold text-xs text-sky-400 bg-sky-950/40 px-3 py-1 rounded border border-sky-900/30">${opt.label}</span>
+                `;
+
+                card.addEventListener('click', () => handleChoiceTap(card, isCorrect));
+                choicesGrid.appendChild(card);
+            });
+
+            instructionHint.innerText = "Listen then select the correct clock face";
+            instructionHint.classList.replace('text-red-400', 'text-slate-500');
+
+            // Auto-play announcement
+            setTimeout(playIntercomFeed, 500);
+        }
+
+        function highlightActiveCardRow(activeRowId) {
+            levels.forEach(lvl => {
+                const row = document.getElementById(lvl.rowId);
+                const timeLabel = document.getElementById(lvl.labelTimeId);
+                
+                if (lvl.rowId === activeRowId) {
+                    row.classList.add('bg-sky-50', 'text-slate-800');
+                    timeLabel.classList.replace('text-slate-300', 'text-slate-600');
+                } else {
+                    row.classList.remove('bg-sky-50', 'text-slate-800');
+                }
+            });
+        }
+
+        function createClockSVG(hours, minutes) {
+            // Angle math:
+            // Minute hand rotates 6 degrees per minute
+            const minAngle = minutes * 6;
+            // Hour hand rotates 30 degrees per hour, plus 0.5 degrees per minute
+            const hourAngle = (hours % 12) * 30 + (minutes * 0.5);
+
+            // Compute hand tips coordinates
+            const hRad = (hourAngle - 90) * (Math.PI / 180);
+            const hx = 50 + 20 * Math.cos(hRad);
+            const hy = 50 + 20 * Math.sin(hRad);
+
+            const mRad = (minAngle - 90) * (Math.PI / 180);
+            const mx = 50 + 28 * Math.cos(mRad);
+            const my = 50 + 28 * Math.sin(mRad);
+
+            return `
+                <svg viewBox="0 0 100 100" class="w-full h-full">
+                    <!-- Face Ring -->
+                    <circle cx="50" cy="50" r="45" fill="#f8fafc" stroke="#1e293b" stroke-width="4" />
+                    <circle cx="50" cy="50" r="41" fill="none" stroke="#cbd5e1" stroke-width="1" />
+                    
+                    <!-- Major hour digits -->
+                    <text x="50" y="18" fill="#475569" font-size="10" font-weight="900" text-anchor="middle" font-family="'Share Tech Mono'">12</text>
+                    <text x="82" y="53.5" fill="#475569" font-size="10" font-weight="900" text-anchor="middle" font-family="'Share Tech Mono'">3</text>
+                    <text x="50" y="89" fill="#475569" font-size="10" font-weight="900" text-anchor="middle" font-family="'Share Tech Mono'">6</text>
+                    <text x="18" y="53.5" fill="#475569" font-size="10" font-weight="900" text-anchor="middle" font-family="'Share Tech Mono'">9</text>
+
+                    <!-- Hour Hand (Shorter, Thicker) -->
+                    <line x1="50" y1="50" x2="${hx}" y2="${hy}" stroke="#0f172a" stroke-width="4" stroke-linecap="round" />
+                    
+                    <!-- Minute Hand (Longer, Thinner) -->
+                    <line x1="50" y1="50" x2="${mx}" y2="${my}" stroke="#0284c7" stroke-width="2.5" stroke-linecap="round" />
+
+                    <!-- Center Cap -->
+                    <circle cx="50" cy="50" r="4" fill="#0f172a" />
+                </svg>
+            `;
+        }
+
+        function playIntercomFeed() {
+            if (synth.speaking || isAnimating) return;
+            initAudio();
+
+            btnPlayPrompt.disabled = true;
+            playStaticBeep();
+
+            const data = levels[currentIndex];
+
+            setTimeout(() => {
+                const utterance = new SpeechSynthesisUtterance(data.promptText);
+                if (supervisorVoice) utterance.voice = supervisorVoice;
+                utterance.rate = 0.95;
+
+                utterance.onstart = () => {
+                    intercomEq.classList.add('is-speaking');
+                    hudTranscript.innerText = "Transmitting decrypted dispatch...";
+                    hudTranscript.style.opacity = "0.5";
+                };
+
+                utterance.onend = () => {
+                    intercomEq.classList.remove('is-speaking');
+                    hudTranscript.innerText = `"${data.promptText}"`;
+                    hudTranscript.style.opacity = "1";
+                    btnPlayPrompt.disabled = false;
+                };
+
+                synth.speak(utterance);
+
+            }, 250);
+        }
+
+        function handleChoiceTap(cardEl, isCorrect) {
+            if (isAnimating) return;
+            initAudio();
+
+            const data = levels[currentIndex];
+
+            if (isCorrect) {
+                // CORRECT SELECTION
+                isAnimating = true;
+                btnPlayPrompt.disabled = true;
+                
+                cardEl.classList.add('correct-flash');
+                
+                // 1. Physically punch the card row
+                const row = document.getElementById(data.rowId);
+                const timeLabel = document.getElementById(data.labelTimeId);
+                const stampBox = document.getElementById(data.stampBoxId);
+
+                setTimeout(() => {
+                    playPunchStampSound();
+                    
+                    // Stamp "PUNCHED" and show the correct digital time
+                    timeLabel.innerText = data.digitalText;
+                    timeLabel.classList.add('text-slate-800', 'font-bold');
+                    
+                    stampBox.innerHTML = `<span class="ink-stamp-punched stamp-active">Punched</span>`;
+
+                    // 2. Animate card dropdown slot slide to settle row
+                    timeCard.style.transform = 'translateY(15px) rotate(1deg)';
+                    
+                    setTimeout(() => {
+                        playChimeArpeggio();
+                        
+                        timeCard.style.transform = ''; // revert
+                        
+                        setTimeout(() => {
+                            currentIndex++;
+                            loadLevel(currentIndex);
+                        }, 500);
+
+                    }, 1000); // observe stamp for 1s
+
+                }, 400); // brief transition
+
+            } else {
+                // INCORRECT SELECTION
+                playErrorSound();
+                cardEl.classList.add('error-shake');
+                
+                instructionHint.innerText = `Incorrect: ${data.tip}`;
+                instructionHint.classList.replace('text-slate-500', 'text-red-400');
+
+                setTimeout(() => {
+                    cardEl.classList.remove('error-shake');
+                }, 400);
+            }
+        }
+
+        function showEndScreen() {
+            playWinSound();
+            endOverlay.classList.remove('hidden');
+            endOverlay.classList.add('flex');
+            
+            setTimeout(() => {
+                document.getElementById('modal-content').classList.remove('scale-95');
+                document.getElementById('modal-content').classList.add('scale-100');
+            }, 50);
+        }
+
+        // Boot Setup
+        window.onload = () => {
+            const startBtn = document.createElement('button');
+            startBtn.className = "fixed inset-0 w-full h-full bg-slate-950 z-[100] flex flex-col items-center justify-center text-white font-display text-2xl tracking-widest";
+            startBtn.innerHTML = "<span class='mb-6 text-7xl bg-slate-900 rounded-full p-6 shadow-[0_0_30px_rgba(14,165,233,0.5)]'>🏥</span><span class='bg-sky-600 px-8 py-4 rounded-full shadow-lg'>ENTER CODES STATION</span>";
+            startBtn.onclick = () => {
+                startBtn.remove();
+                initAudio();
+                let dummy = new SpeechSynthesisUtterance('');
+                synth.speak(dummy);
+                initGame();
+            };
+            document.body.appendChild(startBtn);
+        };
+
+    </script>
+</body>
+</html>
